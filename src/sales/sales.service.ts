@@ -3,21 +3,33 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy.js';
+import { EnvVars } from '../config/env.validation.js';
 import { Role } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly maxDiscount: number;
+  private readonly currency: string;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService<EnvVars, true>,
+  ) {
+    this.maxDiscount = this.configService.getOrThrow('MAX_DISCOUNT_PERCENT', {
+      infer: true,
+    });
+    this.currency = this.configService.getOrThrow('CURRENCY', { infer: true });
+  }
 
   async create(dto: CreateSaleDto) {
     const discountPercent = dto.discountPercent ?? 0;
-    const maxDiscount = parseInt(process.env.MAX_DISCOUNT_PERCENT ?? '0', 10);
-    if (discountPercent > maxDiscount) {
+    if (discountPercent > this.maxDiscount) {
       throw new BadRequestException(
-        `El descuento máximo permitido es ${maxDiscount}%`,
+        `El descuento máximo permitido es ${this.maxDiscount}%`,
       );
     }
 
@@ -61,7 +73,7 @@ export class SalesService {
       }),
     ]);
 
-    return { ...sale, currency: process.env.CURRENCY };
+    return { ...sale, currency: this.currency };
   }
 
   findAll(user: JwtPayload) {
